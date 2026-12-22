@@ -19,9 +19,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Show Xcode
-        run: xcodebuild -version && xcode-select -p
-
       - name: Fetch helper.py
         run: python tools/fetch_helper.py
 
@@ -33,73 +30,42 @@ jobs:
       - name: Create project
         run: briefcase create iOS
 
-      - name: Prepare device packages
+      - name: Build for device
         run: |
           set +e
-          printf '1\n' | briefcase build iOS --device > /tmp/build.log 2>&1
+          briefcase build iOS -d > /tmp/build.log 2>&1
           echo "BUILD_EXIT=$?"
-          tail -30 /tmp/build.log
+          tail -25 /tmp/build.log
 
       - name: Archive and package IPA
         run: |
           set -e
           PROJ=$(find "$GITHUB_WORKSPACE/build" -name "*.xcodeproj" | grep -v testbed | head -1)
-          echo "PROJ=$PROJ"
-          test -n "$PROJ"
-          DIR=$(dirname "$PROJ")
+          echo "PROJ=$PROJ"; test -n "$PROJ"
+          cd "$(dirname "$PROJ")"
           SCHEME=$(basename "$PROJ" .xcodeproj)
           echo "SCHEME=$SCHEME"
-          cd "$DIR"
           xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
             -archivePath "$PWD/out/App.xcarchive" archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tail -40
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -30
           mkdir -p out/Payload
           cp -R out/App.xcarchive/Products/Applications/*.app out/Payload/
-          cd out
-          zip -qry suithelper.ipa Payload
+          cd out && zip -qry suithelper.ipa Payload
           ls -lh suithelper.ipa
-          cp suithelper.ipa "$GITHUB_WORKSPACE/suithelper.ipa"
 
-      - name: Publish diagnostics
+      - name: Publish IPA to Release
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          {
-            echo "=== build log tail ==="
-            tail -40 /tmp/build.log 2>&1
-            echo "=== ipa ==="
-            find . -name "*.ipa" -not -path "./.git/*" 2>/dev/null
-            echo "=== archive dir ==="
-            ls -la build/suithelper/ios/xcode/out 2>&1 | head -20
-          } > diag.txt 2>&1
-          head -40 diag.txt
-          gh release create "diag-${GITHUB_RUN_NUMBER}" diag.txt \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "diag ${GITHUB_RUN_NUMBER}" --notes "diagnostics" || true
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: suithelper-ipa
-          path: "**/*.ipa"
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Publish IPA to Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
+          echo "=== build log ==="; tail -25 /tmp/build.log
           IPA=$(find . -name "*.ipa" -not -path "./.git/*" | head -1)
           echo "IPA=$IPA"
           if [ -n "$IPA" ]; then
-            gh release create "ipa-${GITHUB_RUN_NUMBER}" "$IPA" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "IPA build ${GITHUB_RUN_NUMBER}" \
-              --notes "未签名 ipa。iOS<=17.0 用 TrollStore 装；17.0.1+ 用 Sideloadly 签。"
+            gh release create "ipa-${GITHUB_RUN_NUMBER}" "$IPA" --repo "$GITHUB_REPOSITORY" \
+              --title "IPA build ${GITHUB_RUN_NUMBER}" --notes "未签名 ipa；<=17.0 TrollStore，17.0.1+ Sideloadly";
           else
-            echo "没有找到 ipa"
-            exit 1
+            echo "no ipa" > diag.txt; gh release create "diag-${GITHUB_RUN_NUMBER}" diag.txt --repo "$GITHUB_REPOSITORY" --title diag --notes diag;
+            exit 1;
           fi
