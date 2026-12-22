@@ -23,9 +23,7 @@ jobs:
         run: xcodebuild -version && xcode-select -p
 
       - name: Fetch helper.py
-        run: |
-          curl -sSL -o src/suithelper/helper.py "https://aka.doubaocdn.com/s/djsaD3w3Tj"
-          python -c "import ast;ast.parse(open('src/suithelper/helper.py',encoding='utf-8').read());print('helper.py ok')"
+        run: python tools/fetch_helper.py
 
       - name: Install Briefcase
         run: |
