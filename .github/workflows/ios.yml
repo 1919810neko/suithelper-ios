@@ -32,7 +32,6 @@ jobs:
 
       - name: Inspect project
         run: |
-          echo "=== app_packages ==="
           find build -maxdepth 5 -name "app_packages*" -type d
           PROJ=$(find build -name "*.xcodeproj" | grep -v testbed | head -1)
           echo "PROJ=$PROJ"
@@ -44,23 +43,41 @@ jobs:
           cd "$(dirname "$PROJ")"
           SCHEME=$(basename "$PROJ" .xcodeproj)
           echo "SCHEME=$SCHEME  PWD=$(pwd)"
+
+          echo "########## ATTEMPT A: archive, no codesign, adhoc only for python frameworks"
           xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release \
             -destination "generic/platform=iOS" \
             -archivePath "$PWD/out/App.xcarchive" archive \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="-" EXPANDED_CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="-" \
             PROVISIONING_PROFILE_SPECIFIER="" DEVELOPMENT_TEAM="" \
             > /tmp/arch.log 2>&1
-          EXIT=$?
-          echo "ARCHIVE_EXIT=$EXIT"
-          tail -40 /tmp/arch.log
-          if [ -d out/App.xcarchive/Products/Applications ]; then
-            mkdir -p out/Payload
-            cp -R out/App.xcarchive/Products/Applications/*.app out/Payload/
-            ( cd out && zip -qry suithelper.ipa Payload )
-            ls -lh out/suithelper.ipa
+          echo "ARCHIVE_EXIT=$?"
+          tail -25 /tmp/arch.log
+          APP=$(find "$PWD/out/App.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -1)
+
+          if [ -z "$APP" ]; then
+            echo "########## ATTEMPT B: plain build into derivedData"
+            xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release \
+              -destination "generic/platform=iOS" -derivedDataPath "$PWD/dd" build \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+              EXPANDED_CODE_SIGN_IDENTITY="-" \
+              PROVISIONING_PROFILE_SPECIFIER="" DEVELOPMENT_TEAM="" \
+              > /tmp/build.log 2>&1
+            echo "BUILD_EXIT=$?"
+            tail -25 /tmp/build.log
+            APP=$(find "$PWD/dd" -maxdepth 6 -name "*.app" -type d 2>/dev/null | head -1)
+          fi
+
+          echo "APP=$APP"
+          if [ -n "$APP" ] && [ -d "$APP" ]; then
+            rm -rf "$PWD/out/Payload"; mkdir -p "$PWD/out/Payload"
+            cp -R "$APP" "$PWD/out/Payload/"
+            ( cd "$PWD/out" && rm -f suithelper.ipa && zip -qry suithelper.ipa Payload )
+            ls -lh "$PWD/out/suithelper.ipa"
+            echo "IPA_OK"
           else
-            echo "NO_XCARCHIVE"
+            echo "NO_APP"
           fi
 
       - name: Publish diagnostics
@@ -71,12 +88,14 @@ jobs:
           set +e
           {
             echo "=== archive log tail ==="
-            tail -80 /tmp/arch.log 2>&1
+            tail -60 /tmp/arch.log 2>&1
+            echo "=== build log tail ==="
+            tail -40 /tmp/build.log 2>&1
             echo "=== ipa ==="
             find . -name "*.ipa" -not -path "./.git/*" -exec ls -l {} \; 2>/dev/null
           } > diag.txt 2>&1
           gh release create "diag-${GITHUB_RUN_NUMBER}" diag.txt \
-            --repo "$GITHUB_REPOSITORY" --title "diag" --notes "diag" || true
+            --repo "$GITHUB_REPOSITORY" --title "diag ${GITHUB_RUN_NUMBER}" --notes "diag" || true
 
       - name: Publish IPA to Release
         if: always()
