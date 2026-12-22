@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -33,12 +33,17 @@ jobs:
       - name: Create project
         run: briefcase create iOS
 
-      - name: Build app
-        run: briefcase build iOS
+      - name: Build app for device
+        run: briefcase build iOS --device
 
       - name: Package unsigned IPA
         run: |
-          briefcase package iOS --adhoc-sign 2>&1 | tail -40 || echo "PACKAGE_EXIT=$?"
+          set +e
+          briefcase package iOS --adhoc-sign > /tmp/pkg.log 2>&1
+          echo "PACKAGE_EXIT=$?"
+          tail -50 /tmp/pkg.log
+          echo "--- ipa search ---"
+          find . -name "*.ipa" -not -path "./.git/*" -print
 
       - name: Publish diagnostics
         if: always()
@@ -47,19 +52,42 @@ jobs:
         run: |
           set +e
           {
-            echo "=== top level ==="; ls -la
-            echo "=== src ==="; ls -la src/suithelper
-            echo "=== iOS dir ==="; ls -la iOS 2>&1
-            echo "=== iOS/xcode ==="; ls -la iOS/xcode 2>&1
-            echo "=== xcodebuild -list ==="
-            ( cd iOS/xcode && xcodebuild -list 2>&1 | head -40 )
-            echo "=== ipa/app search ==="
+            echo "=== ls -la ==="; ls -la
+            echo "=== helper size ==="; wc -c src/suithelper/helper.py
+            echo "=== ipa search ==="
             find . -name "*.ipa" -not -path "./.git/*" 2>/dev/null
-            find . -name "*.app" -maxdepth 8 2>/dev/null | head -20
-            echo "=== xcode build dir ==="
-            ls -laR iOS/xcode/build 2>&1 | head -60
+            echo "=== app search ==="
+            find . -name "*.app" -maxdepth 9 2>/dev/null | head -20
+            echo "=== package log ==="
+            cat /tmp/pkg.log 2>&1 | tail -80
+            echo "=== build tree ==="
+            find build -maxdepth 6 -type d 2>/dev/null | head -40
           } > diag.txt 2>&1
-          head -50 diag.txt
+          head -60 diag.txt
           gh release create "diag-${GITHUB_RUN_NUMBER}" diag.txt \
             --repo "$GITHUB_REPOSITORY" \
             --title "diag ${GITHUB_RUN_NUMBER}" --notes "diagnostics" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suithelper-ipa
+          path: "**/*.ipa"
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Publish IPA to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IPA=$(find . -name "*.ipa" -not -path "./.git/*" | head -1)
+          echo "IPA=$IPA"
+          if [ -n "$IPA" ]; then
+            gh release create "ipa-${GITHUB_RUN_NUMBER}" "$IPA" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "IPA build ${GITHUB_RUN_NUMBER}" \
+              --notes "未签名 ipa。iOS<=17.0 用 TrollStore 装；17.0.1+ 用 Sideloadly 签。"
+          else
+            echo "没有找到 ipa"
+            exit 1
+          fi
