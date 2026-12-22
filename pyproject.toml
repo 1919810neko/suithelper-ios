@@ -1,0 +1,29 @@
+[tool.briefcase]
+project_name = "BiliSuitHelper"
+bundle = "com.bili"
+version = "1.0.0"
+url = "https://www.bilibili.com"
+license = "LicenseRef-PersonalUseOnly"
+license-files = ["LICENSE"]
+authors = [{ name = "BiliSuitHelper", email = "noreply@example.com" }]
+
+[tool.briefcase.app.suithelper]
+formal_name = "B站装扮助手"
+description = "B站收藏集与装扮：查询编号、生成分享长链与 b23 短链、直接转赠、取消赠送"
+long_description = """
+本工具在手机本机启动一个只监听 127.0.0.1 的小服务，用应用内置浏览器打开界面。
+
+功能：扫码或粘贴 Cookie 登录、按关键词查收藏集编号、生成分享长链、
+长链转 b23 短链、直接把卡转赠给指定 UID、查看并取消「赠送中」的单子。
+
+Cookie 只保存在本机，不上传任何服务器。
+"""
+sources = ["src/suithelper"]
+requires = ["toga", "requests", "qrcode"]
+
+[tool.briefcase.app.suithelper.iOS]
+requires = []
+
+# 允许内置 WebView 访问 http://127.0.0.1 的本地服务（ATS 例外）
+[tool.briefcase.app.suithelper.iOS.info]
+NSAppTransportSecurity = { NSAllowsArbitraryLoads = true, NSAllowsLocalNetworking = true }
