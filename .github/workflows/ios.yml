@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
 
       - name: Show Xcode
-        run: xcodebuild -version
+        run: xcodebuild -version && xcode-select -p
 
       - name: Fetch helper.py
         run: |
@@ -39,25 +39,33 @@ jobs:
         run: briefcase build iOS
 
       - name: Package unsigned IPA
-        run: briefcase package iOS --adhoc-sign
-
-      - name: Show output
-        run: ls -lh iOS/xcode/build/ || true
+        run: |
+          briefcase package iOS --adhoc-sign || echo "PACKAGE_EXIT=$?"
+          echo "--- find ipa ---"
+          find . -name "*.ipa" -not -path "./.git/*" -print
+          echo "--- find app ---"
+          find . -name "*.app" -maxdepth 8 -print | head -20
+          echo "--- ls iOS ---"
+          ls -R iOS | head -60
 
       - uses: actions/upload-artifact@v4
         with:
           name: suithelper-ipa
-          path: iOS/xcode/build/*.ipa
-          if-no-files-found: error
+          path: "**/*.ipa"
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Publish IPA to Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -e
-          ls -lh iOS/xcode/build/*.ipa
-          gh release create "ipa-${GITHUB_RUN_NUMBER}" iOS/xcode/build/*.ipa \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "IPA build ${GITHUB_RUN_NUMBER}" \
-            --notes "自动构建产物，未签名。iOS<=17.0 用 TrollStore 直接装；17.0.1+ 用 Sideloadly 签。"
+          IPA=$(find . -name "*.ipa" -not -path "./.git/*" | head -1)
+          echo "IPA=$IPA"
+          if [ -n "$IPA" ]; then
+            gh release create "ipa-${GITHUB_RUN_NUMBER}" "$IPA" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "IPA build ${GITHUB_RUN_NUMBER}" \
+              --notes "自动构建产物，未签名。iOS<=17.0 用 TrollStore 直接装；17.0.1+ 用 Sideloadly 签。"
+          else
+            echo "没有找到 ipa"; exit 1
+          fi
