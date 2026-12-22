@@ -38,32 +38,28 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
-          briefcase package iOS --adhoc-sign || echo "PACKAGE_EXIT=$?"
-          echo "--- find ipa ---"
-          find . -name "*.ipa" -not -path "./.git/*" -print
-          echo "--- find app ---"
-          find . -name "*.app" -maxdepth 8 -print | head -20
-          echo "--- ls iOS ---"
-          ls -R iOS | head -60
+          briefcase package iOS --adhoc-sign 2>&1 | tail -40 || echo "PACKAGE_EXIT=$?"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: suithelper-ipa
-          path: "**/*.ipa"
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Publish IPA to Release
+      - name: Publish diagnostics
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          IPA=$(find . -name "*.ipa" -not -path "./.git/*" | head -1)
-          echo "IPA=$IPA"
-          if [ -n "$IPA" ]; then
-            gh release create "ipa-${GITHUB_RUN_NUMBER}" "$IPA" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "IPA build ${GITHUB_RUN_NUMBER}" \
-              --notes "自动构建产物，未签名。iOS<=17.0 用 TrollStore 直接装；17.0.1+ 用 Sideloadly 签。"
-          else
-            echo "没有找到 ipa"; exit 1
-          fi
+          set +e
+          {
+            echo "=== top level ==="; ls -la
+            echo "=== src ==="; ls -la src/suithelper
+            echo "=== iOS dir ==="; ls -la iOS 2>&1
+            echo "=== iOS/xcode ==="; ls -la iOS/xcode 2>&1
+            echo "=== xcodebuild -list ==="
+            ( cd iOS/xcode && xcodebuild -list 2>&1 | head -40 )
+            echo "=== ipa/app search ==="
+            find . -name "*.ipa" -not -path "./.git/*" 2>/dev/null
+            find . -name "*.app" -maxdepth 8 2>/dev/null | head -20
+            echo "=== xcode build dir ==="
+            ls -laR iOS/xcode/build 2>&1 | head -60
+          } > diag.txt 2>&1
+          head -50 diag.txt
+          gh release create "diag-${GITHUB_RUN_NUMBER}" diag.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "diag ${GITHUB_RUN_NUMBER}" --notes "diagnostics" || true
