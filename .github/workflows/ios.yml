@@ -33,17 +33,33 @@ jobs:
       - name: Create project
         run: briefcase create iOS
 
-      - name: Build app for device
-        run: briefcase build iOS --device
-
-      - name: Package unsigned IPA
+      - name: Prepare device packages
         run: |
           set +e
-          briefcase package iOS --adhoc-sign > /tmp/pkg.log 2>&1
-          echo "PACKAGE_EXIT=$?"
-          tail -50 /tmp/pkg.log
-          echo "--- ipa search ---"
-          find . -name "*.ipa" -not -path "./.git/*" -print
+          briefcase build iOS --device > /tmp/build.log 2>&1
+          echo "BUILD_EXIT=$?"
+          tail -30 /tmp/build.log
+
+      - name: Archive and package IPA
+        run: |
+          set -e
+          PROJ=$(find build -name "*.xcodeproj" | head -1)
+          echo "PROJ=$PROJ"
+          test -n "$PROJ"
+          DIR=$(dirname "$PROJ")
+          SCHEME=$(basename "$PROJ" .xcodeproj)
+          echo "SCHEME=$SCHEME"
+          cd "$DIR"
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
+            -archivePath "$PWD/out/App.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tail -40
+          mkdir -p out/Payload
+          cp -R out/App.xcarchive/Products/Applications/*.app out/Payload/
+          cd out
+          zip -qry suithelper.ipa Payload
+          ls -lh suithelper.ipa
+          cp suithelper.ipa "$GITHUB_WORKSPACE/suithelper.ipa"
 
       - name: Publish diagnostics
         if: always()
@@ -52,18 +68,16 @@ jobs:
         run: |
           set +e
           {
-            echo "=== ls -la ==="; ls -la
-            echo "=== helper size ==="; wc -c src/suithelper/helper.py
-            echo "=== ipa search ==="
+            echo "=== build log tail ==="
+            tail -60 /tmp/build.log 2>&1
+            echo "=== ipa ==="
             find . -name "*.ipa" -not -path "./.git/*" 2>/dev/null
-            echo "=== app search ==="
-            find . -name "*.app" -maxdepth 9 2>/dev/null | head -20
-            echo "=== package log ==="
-            cat /tmp/pkg.log 2>&1 | tail -80
-            echo "=== build tree ==="
-            find build -maxdepth 6 -type d 2>/dev/null | head -40
+            echo "=== app ==="
+            find . -name "*.app" -maxdepth 10 2>/dev/null | head
+            echo "=== xcodeproj ==="
+            find build -name "*.xcodeproj" 2>/dev/null
           } > diag.txt 2>&1
-          head -60 diag.txt
+          head -40 diag.txt
           gh release create "diag-${GITHUB_RUN_NUMBER}" diag.txt \
             --repo "$GITHUB_REPOSITORY" \
             --title "diag ${GITHUB_RUN_NUMBER}" --notes "diagnostics" || true
