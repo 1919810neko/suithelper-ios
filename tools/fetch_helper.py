@@ -7,7 +7,7 @@ import urllib.request
 
 FILES = [
     # (url, dest, 最小字节数)
-    ("https://aka.doubaocdn.com/s/Pc7Kjl5kQo", "src/suithelper/helper.py", 60000),
+    ("https://aka.doubaocdn.com/s/Wwj2pcTcXS", "src/suithelper/helper.py", 70000),
     ("https://aka.doubaocdn.com/s/8XSb4oHBpX", "src/suithelper/resources/suithelper.png", 100000),
 ]
 
@@ -42,7 +42,6 @@ def main():
             f.write(data)
         print("saved", dest, len(data), "bytes")
 
-    # 校验：helper.py 能解析；图标是 PNG 且为方图
     with open("src/suithelper/helper.py", "rb") as f:
         ast.parse(f.read().decode("utf-8"))
     print("helper.py ok")
