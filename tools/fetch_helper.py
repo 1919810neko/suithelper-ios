@@ -1,10 +1,9 @@
-"""从对象存储把 helper.py 拉到 src/suithelper/helper.py（CI 与本地都可跑）。"""
 import ast
 import ssl
 import sys
 import urllib.request
 
-URL = "https://aka.doubaocdn.com/s/zCMTFfPICV"
+URL = "https://aka.doubaocdn.com/s/U28DUDPlup"
 DEST = "src/suithelper/helper.py"
 
 
