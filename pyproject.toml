@@ -2,22 +2,23 @@
 project_name = "BiliSuitHelper"
 bundle = "com.bili"
 version = "1.0.0"
-url = "https://www.bilibili.com"
+url = "https://space.bilibili.com/43417008"
 license = "LicenseRef-PersonalUseOnly"
 license-files = ["LICENSE"]
-authors = [{ name = "BiliSuitHelper", email = "noreply@example.com" }]
+authors = [{ name = "43417008", email = "noreply@example.com" }]
 
 [tool.briefcase.app.suithelper]
-formal_name = "B站装扮助手"
-description = "B站收藏集与装扮：查询编号、生成分享长链与 b23 短链、直接转赠、取消赠送"
+formal_name = "B站装扮转赠1.0"
+description = "B站装扮：查看已有装扮、生成转赠链接、直送指定 UID、试用卡赠送、送前查人核对"
 long_description = """
 本工具在手机本机启动一个只监听 127.0.0.1 的小服务，用应用内置浏览器打开界面。
 
-功能：扫码或粘贴 Cookie 登录、按关键词查收藏集编号、生成分享长链、
-长链转 b23 短链、直接把卡转赠给指定 UID、查看并取消「赠送中」的单子。
+功能：扫码或粘贴 Cookie 登录、列出账号已有装扮、选粉丝编号生成转赠链接、
+直接送给指定 UID、取消赠送、试用卡查询与赠送、送前查对方昵称与他已有的装扮。
 
 Cookie 只保存在本机，不上传任何服务器。
 """
+icon = "src/suithelper/resources/suithelper.png"
 sources = ["src/suithelper"]
 requires = ["toga", "requests", "qrcode"]
 
@@ -25,5 +26,6 @@ requires = ["toga", "requests", "qrcode"]
 requires = []
 
 # 允许内置 WebView 访问 http://127.0.0.1 的本地服务（ATS 例外）
+# 若 briefcase 提示不认识 info 段，删掉下面三行，改在 Xcode 的 Info 里手动加
 [tool.briefcase.app.suithelper.iOS.info]
 NSAppTransportSecurity = { NSAllowsArbitraryLoads = true, NSAllowsLocalNetworking = true }
