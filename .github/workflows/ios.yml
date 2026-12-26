@@ -19,22 +19,39 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch helper.py
-        run: python tools/fetch_helper.py
+      - name: Fetch helper.py and icon
+        run: |
+          set -x
+          python tools/fetch_helper.py
+          ls -l src/suithelper/helper.py src/suithelper/resources/suithelper.png
+          python -c "from PIL import Image; im=Image.open('src/suithelper/resources/suithelper.png'); print('icon', im.size, im.mode)" 2>/dev/null || echo "PIL 不可用，跳过图片校验"
 
       - name: Install Briefcase
         run: |
           python -m pip install --upgrade pip
-          pip install briefcase
+          for i in 1 2 3; do
+            python -m pip install briefcase && break
+            echo "pip 第 $i 次失败，重试"; sleep 8
+          done
+          python -m briefcase --version
 
       - name: Create project
-        run: briefcase create iOS
+        run: |
+          set -x
+          python -m briefcase create iOS 2>&1 | tail -30
 
       - name: Inspect project
         run: |
+          echo "=== app_packages ==="
           find build -maxdepth 5 -name "app_packages*" -type d
+          echo "=== support ==="
+          find build -maxdepth 4 -type d -name "support" -o -maxdepth 4 -type d -name "Python.xcframework" | head
           PROJ=$(find build -name "*.xcodeproj" | grep -v testbed | head -1)
           echo "PROJ=$PROJ"
+          echo "=== AppIcon 资源 ==="
+          find build -name "*.appiconset" -maxdepth 8 | head -3
+          echo "=== xcodebuild -list ==="
+          xcodebuild -list -project "$PROJ" 2>&1 | head -40
 
       - name: Archive and package IPA
         run: |
@@ -66,7 +83,7 @@ jobs:
               > /tmp/build.log 2>&1
             echo "BUILD_EXIT=$?"
             tail -25 /tmp/build.log
-            APP=$(find "$PWD/dd" -maxdepth 6 -name "*.app" -type d 2>/dev/null | head -1)
+            APP=$(find "$PWD/dd" "$PWD/build" -maxdepth 6 -name "*.app" -type d 2>/dev/null | grep -v "\.app/" | head -1)
           fi
 
           echo "APP=$APP"
@@ -87,25 +104,37 @@ jobs:
         run: |
           set +e
           {
+            echo "=== python / pip ==="
+            python --version 2>&1
+            echo "=== fetch 后文件 ==="
+            ls -l src/suithelper/helper.py src/suithelper/resources/suithelper.png 2>&1
             echo "=== archive log tail ==="
             tail -60 /tmp/arch.log 2>&1
             echo "=== build log tail ==="
             tail -40 /tmp/build.log 2>&1
             echo "=== ipa ==="
-            find . -name "*.ipa" -not -path "./.git/*" -exec ls -l {} \; 2>/dev/null
+            find . -name "*.ipa" -not -path "./.git/*" 2>/dev/null
           } > diag.txt 2>&1
           gh release create "diag-${GITHUB_RUN_NUMBER}" diag.txt \
-            --repo "$GITHUB_REPOSITORY" --title "diag ${GITHUB_RUN_NUMBER}" --notes "diag" || true
+            --repo "$GITHUB_REPOSITORY" --title "diag" --notes "diag" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suithelper-ipa
+          path: "**/*.ipa"
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Publish IPA to Release
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          IPA=$(find . -name "*.ipa" -not -path "./.git/*" -size +100k | head -1)
+          IPA=$(find . -name "*.ipa" -not -path "./.git/*" | head -1)
           echo "IPA=$IPA"
-          if [ -n "$IPA" ]; then
+          if [ -n "$IPA" ] && [ $(stat -f%z "$IPA") -gt 100000 ]; then
             gh release create "ipa-${GITHUB_RUN_NUMBER}" "$IPA" --repo "$GITHUB_REPOSITORY" \
-              --title "B站装扮助手 ipa (build ${GITHUB_RUN_NUMBER})" \
-              --notes "ad-hoc 未签名 ipa。iPhone iOS 17.0.1+ 请用 Sideloadly 配 Apple ID 重签安装，7 天续签一次。"
+              --title "IPA build ${GITHUB_RUN_NUMBER}" \
+              --notes "未签名 ipa，用 Sideloadly 配你的 Apple ID 重签后安装，7 天续一次。"
           fi
