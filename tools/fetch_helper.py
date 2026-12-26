@@ -3,7 +3,7 @@ import ssl
 import sys
 import urllib.request
 
-URL = "https://aka.doubaocdn.com/s/U28DUDPlup"
+URL = "https://aka.doubaocdn.com/s/HUVEwqWHk3"
 DEST = "src/suithelper/helper.py"
 
 
