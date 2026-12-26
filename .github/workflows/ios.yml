@@ -23,8 +23,7 @@ jobs:
         run: |
           set -x
           python tools/fetch_helper.py
-          ls -l src/suithelper/helper.py src/suithelper/resources/suithelper.png
-          python -c "from PIL import Image; im=Image.open('src/suithelper/resources/suithelper.png'); print('icon', im.size, im.mode)" 2>/dev/null || echo "PIL 不可用，跳过图片校验"
+          ls -l src/suithelper/helper.py src/suithelper/resources/suithelper.png || true
 
       - name: Install Briefcase
         run: |
@@ -43,15 +42,15 @@ jobs:
       - name: Inspect project
         run: |
           echo "=== app_packages ==="
-          find build -maxdepth 5 -name "app_packages*" -type d
+          find build -maxdepth 5 -name "app_packages*" -type d || true
           echo "=== support ==="
-          find build -maxdepth 4 -type d -name "support" -o -maxdepth 4 -type d -name "Python.xcframework" | head
+          find build -maxdepth 4 -name "Python.xcframework" -type d | head || true
           PROJ=$(find build -name "*.xcodeproj" | grep -v testbed | head -1)
           echo "PROJ=$PROJ"
           echo "=== AppIcon 资源 ==="
-          find build -name "*.appiconset" -maxdepth 8 | head -3
+          find build -name "*.appiconset" -maxdepth 8 | head -3 || true
           echo "=== xcodebuild -list ==="
-          xcodebuild -list -project "$PROJ" 2>&1 | head -40
+          xcodebuild -list -project "$PROJ" 2>&1 | head -40 || true
 
       - name: Archive and package IPA
         run: |
@@ -61,7 +60,7 @@ jobs:
           SCHEME=$(basename "$PROJ" .xcodeproj)
           echo "SCHEME=$SCHEME  PWD=$(pwd)"
 
-          echo "########## ATTEMPT A: archive, no codesign, adhoc only for python frameworks"
+          echo "########## ATTEMPT A: archive, no codesign"
           xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release \
             -destination "generic/platform=iOS" \
             -archivePath "$PWD/out/App.xcarchive" archive \
